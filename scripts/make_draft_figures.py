@@ -91,8 +91,26 @@ def figure(rows):
     plt.close(fig)
 
 
-def main_table(baseline, fine):
-    """T=1000, noise 0.25: checkpoint grid versus dense grid, with paired differences against ridge."""
+def main_table(fine):
+    """Main Table 1: dense grids at T=1000, noise 0.25: AP, paired difference to ridge, test RMSE."""
+    dense = sorted((r for r in fine if float(r['noise']) == .25 and int(r['length']) == 1000), key=lambda r: int(r['seed']))
+    rmse = {int(r['seed']): r for r in load_csv(ROOT / 'results' / 'dense_rmse' / 'metrics.csv')}
+    r_d = [float(r['ap_ridge']) for r in dense]
+    lines = []
+    for name, key, model in [('Ridge (baseline)', 'ap_ridge', 'ridge'), ('Lasso', 'ap_lasso', 'lasso'),
+                             ('Lasso, complete ranking', 'ap_lasso_tiebreak', 'lasso')]:
+        v = [float(r[key]) for r in dense]
+        diff = '---' if key == 'ap_ridge' else fmt(*ci(np.subtract(v, r_d)), sign=True)
+        test = fmt(*ci([float(rmse[int(r['seed'])][f'{model}_test_rmse']) for r in dense]), d=3)
+        lines.append(f'{name} & {fmt(*ci(v))} & {diff} & {test} \\\\')
+    persistence = fmt(*ci([float(rmse[int(r['seed'])]['persistence_rmse']) for r in dense]), d=3)
+    lines.append(f'Persistence ($\\hat y_{{t+1}}=y_t$) & --- & --- & {persistence} \\\\')
+    return ('\\begin{tabular}{lccc}\n\\toprule\nMethod & AP & $\\Delta$AP vs.\\ ridge (paired) & Test RMSE \\\\\n'
+            '\\midrule\n' + '\n'.join(lines) + '\n\\bottomrule\n\\end{tabular}')
+
+
+def grids_table(baseline, fine):
+    """Appendix: T=1000, noise 0.25, seven-value versus dense grids, with paired differences against ridge."""
     pick = lambda rows, method: sorted((r for r in rows if r['method'] == method and float(r['noise']) == .25
                                         and int(r['length']) == 1000), key=lambda r: int(r['seed']))
     ridge0, lasso0 = pick(baseline, 'ridge'), pick(baseline, 'lasso')
@@ -140,19 +158,22 @@ def t90_table(fine):
 
 
 def email_table():
+    """T90 of ridge on each department, and paired T90 ratios to its two controls (noise ratio 0.25)."""
+    rows = load_csv(ROOT / 'results' / 'signal_per_edge' / 'metrics.csv')
     out = []
     for dept in DEPARTMENTS:
-        folder = ROOT / 'results' / 'email_eu_core' / f'dept_{dept}'
-        graph = json.loads((folder / 'graph.json').read_text())
-        rows = load_csv(folder / 'metrics.csv')
-        pick = lambda topo: sorted((r for r in rows if r['topology'] == topo and r['method'] == 'ridge'
-                                    and int(r['length']) == 1000), key=lambda r: int(r['seed']))
-        email, degree, random = (np.array([float(r['average_precision']) for r in pick(t)]) for t in ('email', 'degree', 'random'))
-        chance = float(pick('email')[0]['chance_precision'])
-        out.append(f"{dept} & {graph['nodes']} & {graph['edges']} & {chance:.3f} & {fmt(*ci(email))} & "
-                   f"{fmt(*ci(email - random), sign=True)} & {fmt(*ci(email - degree), sign=True)} \\\\")
-    return ('\\begin{tabular}{rrrcccc}\n\\toprule\nDept. & Nodes & Edges & Chance AP & AP (email) & '
-            'Email $-$ random & Email $-$ degree-preserving \\\\\n\\midrule\n' + '\n'.join(out) +
+        graph = json.loads((ROOT / 'results' / 'email_eu_core' / f'dept_{dept}' / 'graph.json').read_text())
+        t = {k: np.array([float(r['t90']) for r in sorted(rows, key=lambda r: int(r['seed']))
+                          if r['condition'] == f'dept {dept} {k}']) for k in ('email', 'degree', 'random')}
+        assert all(len(v) == 10 and np.isfinite(v).all() for v in t.values())
+        m, lo, hi = ci(t['email'], log=True)
+        cells = [f'{m:.0f} [{lo:.0f}, {hi:.0f}]']
+        for ctrl in ('random', 'degree'):
+            m, lo, hi = ci(t['email'] / t[ctrl], log=True)
+            cells.append(f'{m:.2f} [{lo:.2f}, {hi:.2f}]' + ('$^\\dagger$' if lo <= 1 <= hi else ''))
+        out.append(f"{dept} & {graph['nodes']} & {graph['edges']} & " + ' & '.join(cells) + ' \\\\')
+    return ('\\begin{tabular}{rrrccc}\n\\toprule\nDept. & Nodes & Edges & $T_{90}$ (email) & '
+            'Email / random & Email / degree-preserving \\\\\n\\midrule\n' + '\n'.join(out) +
             '\n\\bottomrule\n\\end{tabular}')
 
 
@@ -208,11 +229,11 @@ def sis_figure(rows, beta=1.5):
     plt.close(fig)
 
 
-def sis_n90_table(rows):
+def sis_n90_table(rows, levels=(0., .005, .01, .02)):
     """Training trajectories needed for AP 0.9, per spreading strength and noise."""
     out = []
     for beta in [.8, 1.5, 3.]:
-        for noise in [0., .005, .01, .02]:
+        for noise in levels:
             cells = []
             for method in SIS_SERIES:
                 values = sis_curve(rows, beta, noise, method)
@@ -227,10 +248,58 @@ def sis_n90_table(rows):
                     cells.append(f'$>$80 (AP {values[:, -1].mean():.2f})')
                 else:
                     cells.append(f'{reached.sum()}/10 reach')
-            out.append(f'{beta:g} & {noise:g} & ' + ' & '.join(cells) + ' \\\\' + (' \\midrule' if noise == .02 and beta < 3 else ''))
+            out.append(f'{beta:g} & {noise:g} & ' + ' & '.join(cells) + ' \\\\' + (' \\midrule' if noise == levels[-1] and beta < 3 else ''))
     return ('\\begin{tabular}{llcccc}\n\\toprule\n$\\beta$ & Noise SD & Ridge (baseline) & Lasso, complete ranking & '
             'Model-based Lasso & Local poly.\\ + model-based \\\\\n\\midrule\n' + '\n'.join(out) +
             '\n\\bottomrule\n\\end{tabular}')
+
+
+SIGNAL_FAMILIES = {'random': dict(label='Random graphs (4 densities, 3 noise ratios)', color='#2a78d6', marker='o'),
+                   'email-email': dict(label='Email departments', color='#eb6834', marker='s'),
+                   'email-degree': dict(label='Degree-preserving rewirings', color='#1baf7a', marker='^'),
+                   'email-random': dict(label='Size-matched random graphs', color='#eda100', marker='D')}
+
+
+def signal_analysis(summary_key='z_median'):
+    """Fit log T90 = a + b log z over every network whose T90 was reached; per-family residuals."""
+    rows = load_csv(ROOT / 'results' / 'signal_per_edge' / 'metrics.csv')
+    pts = [r for r in rows if np.isfinite(float(r['t90']))]
+    x = np.log10([float(r[summary_key]) for r in pts]); y = np.log10([float(r['t90']) for r in pts])
+    slope, intercept = np.polyfit(x, y, 1)
+    resid = y - (intercept + slope * x)
+    r2 = 1 - resid.var() / y.var()
+    # bootstrap the slope over conditions (seeds within a condition are not independent topologies)
+    conds = sorted({r['condition'] for r in pts})
+    idx = {c: [i for i, r in enumerate(pts) if r['condition'] == c] for c in conds}
+    rng = np.random.default_rng(5420); slopes = []
+    for _ in range(2000):
+        pick = np.concatenate([idx[c] for c in rng.choice(conds, len(conds))])
+        slopes.append(np.polyfit(x[pick], y[pick], 1)[0])
+    fam_resid = {f: float(np.mean([resid[i] for i, r in enumerate(pts) if r['family'] == f])) for f in SIGNAL_FAMILIES}
+    return dict(rows=rows, pts=pts, x=x, y=y, slope=slope, intercept=intercept, r2=r2,
+                slope_ci=(float(np.quantile(slopes, .025)), float(np.quantile(slopes, .975))),
+                censored=len(rows) - len(pts), family_residual=fam_resid)
+
+
+def signal_figure(res):
+    plt.rcParams.update({'font.size': 9, 'axes.spines.top': False, 'axes.spines.right': False,
+                         'figure.facecolor': 'white', 'savefig.facecolor': 'white', 'axes.axisbelow': True})
+    fig, ax = plt.subplots(figsize=(3.2, 2.45))
+    for fam, spec in SIGNAL_FAMILIES.items():
+        sel = [i for i, r in enumerate(res['pts']) if r['family'] == fam]
+        ax.scatter(10 ** res["x"][sel], 10 ** res["y"][sel], s=8, color=spec['color'], marker=spec['marker'],
+                   edgecolor='white', linewidth=.4, label=spec['label'], zorder=3)
+    xs = np.linspace(res['x'].min(), res['x'].max(), 50)
+    ax.plot(10 ** xs, 10 ** (res['intercept'] + res['slope'] * xs), color=MUTED, lw=1, ls='--', zorder=2)
+    ax.set_xscale('log'); ax.set_yscale('log')
+    ax.set_xlabel('Median per-edge signal $z$ (true edges)', color=MUTED)
+    ax.set_ylabel('$T_{90}$ (training transitions)', color=MUTED)
+    ax.grid(color=GRID, lw=.6, which='major')
+    ax.tick_params(colors=MUTED, length=2)
+    ax.legend(frameon=False, fontsize=6, loc="lower left", handletextpad=0.2, borderaxespad=0.3)
+    fig.tight_layout()
+    fig.savefig(OUT / 'fig_signal.pdf'); fig.savefig(OUT / 'fig_signal.png', dpi=220)
+    plt.close(fig)
 
 
 def sis_table():
@@ -264,12 +333,17 @@ def main():
     figure(fine)
     sis_rows = sis_sweep_rows()
     sis_figure(sis_rows)
+    signal = signal_analysis('z_median')
+    signal_figure(signal)
+    print('signal slope %.3f [%.3f, %.3f], R2 %.3f, censored %d' % (signal['slope'], *signal['slope_ci'],
+                                                                  signal['r2'], signal['censored']))
     tex = ['% Generated by scripts/make_draft_figures.py; do not edit by hand.',
-           '\\newcommand{\\TableMain}{' + main_table(baseline, fine) + '}',
+           '\\newcommand{\\TableMain}{' + main_table(fine) + '}',
+           '\\newcommand{\\TableGrids}{' + grids_table(baseline, fine) + '}',
            '\\newcommand{\\TableTninety}{' + t90_table(fine) + '}',
            '\\newcommand{\\TableEmail}{' + email_table() + '}',
-           '\\newcommand{\\TableSIS}{' + sis_table() + '}',
-           '\\newcommand{\\TableSISdata}{' + sis_n90_table(sis_rows) + '}']
+           '\\newcommand{\\TableSISdata}{' + sis_n90_table(sis_rows, (0., .02)) + '}',
+           '\\newcommand{\\TableSISfull}{' + sis_n90_table(sis_rows) + '}']
     (OUT / 'tables.tex').write_text('\n\n'.join(tex) + '\n', encoding='utf-8')
     print(OUT)
 
