@@ -49,6 +49,6 @@ def run(seed):
 
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    rows = Parallel(n_jobs=2)(delayed(run)(s) for s in nr.CONFIG['seeds'])
+    rows = Parallel(n_jobs=2)(delayed(run)(s) for s in range(1001, 1031))
     nr.write_csv(OUT / 'metrics.csv', rows)
     print('Complete', flush=True)

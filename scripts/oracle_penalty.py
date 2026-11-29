@@ -68,7 +68,7 @@ def run(seed):
 
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    pieces = Parallel(n_jobs=2)(delayed(run)(s) for s in nr.CONFIG['seeds'])
+    pieces = Parallel(n_jobs=2)(delayed(run)(s) for s in range(1001, 1031))
     cv = {(r['seed'], float(r['noise'])): r for r in csv.DictReader(open(ROOT / 'results' / 'tuning_and_ties' / 'metrics.csv'))
           if int(r['length']) == LENGTH}
     out = []

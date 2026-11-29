@@ -23,7 +23,9 @@ from length_sweep import t_target  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'results' / 'draft'
 SEEDS = list(range(1001, 1011))
-DRAWS = np.random.default_rng(5420).integers(0, 10, size=(10000, 10))
+def draws(n):
+    """Bootstrap index draws for n networks (seed 5420); for n = 10 these are the draws used throughout."""
+    return np.random.default_rng(5420).integers(0, n, size=(10000, n))
 INK, MUTED, GRID = '#1f1f1e', '#6b6a64', '#e6e5e0'
 SERIES = {'ridge': dict(label='Ridge (baseline)', color='#2a78d6', marker='o'),
           'lasso': dict(label='Lasso, CV-selected model', color='#eb6834', marker='s'),
@@ -34,7 +36,7 @@ DEPARTMENTS = [4, 14, 1, 21, 15, 7]
 def ci(values, log=False):
     values = np.asarray(values, float)
     v = np.log(values) if log else values
-    boot = v[DRAWS].mean(axis=1)
+    boot = v[draws(len(v))].mean(axis=1)
     mean, low, high = v.mean(), np.quantile(boot, .025), np.quantile(boot, .975)
     if log:
         mean, low, high = np.exp(mean), np.exp(low), np.exp(high)
@@ -114,7 +116,8 @@ def grids_table(baseline, fine):
     pick = lambda rows, method: sorted((r for r in rows if r['method'] == method and float(r['noise']) == .25
                                         and int(r['length']) == 1000), key=lambda r: int(r['seed']))
     ridge0, lasso0 = pick(baseline, 'ridge'), pick(baseline, 'lasso')
-    dense = sorted((r for r in fine if float(r['noise']) == .25 and int(r['length']) == 1000), key=lambda r: int(r['seed']))
+    dense = sorted((r for r in fine if float(r['noise']) == .25 and int(r['length']) == 1000
+                    and int(r['seed']) in SEEDS), key=lambda r: int(r['seed']))   # same ten networks as the coarse run
     ap = lambda rows, key='average_precision': [float(r[key]) for r in rows]
     lines = []
     lines.append(('Ridge (baseline)', 'seven values', fmt(*ci(ap(ridge0))), '---',
@@ -141,7 +144,7 @@ def t90_table(fine):
         t90 = {}
         for score in SERIES:
             t = []
-            for seed in SEEDS:
+            for seed in sorted({int(r['seed']) for r in fine}):
                 rows = sorted((r for r in fine if int(r['seed']) == seed and float(r['noise']) == level),
                               key=lambda r: int(r['length']))
                 t.append(t_target(lengths, [float(r[f'ap_{score}']) for r in rows], .9))

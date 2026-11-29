@@ -16,6 +16,7 @@ Graphs, dynamics, noise, folds and scoring are imported from network_recovery.py
 """
 import argparse
 import hashlib
+import json
 import sys
 from pathlib import Path
 
@@ -32,7 +33,7 @@ import network_recovery as nr  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 GRIDS = dict(ridge_alphas=np.logspace(-2, 6, 33).tolist(), lasso_alphas=np.logspace(-4, 1, 21).tolist())
 SETUP = dict(lengths=[100, 200, 300, 500, 700, 1000, 1500, 2000, 3000], noise_ratios=nr.CONFIG['noise_ratios'],
-             seeds=nr.CONFIG['seeds'], path_eps=1e-4, path_alphas=200, grids=GRIDS)
+             seeds=list(range(1001, 1031)), path_eps=1e-4, path_alphas=200, grids=GRIDS)
 SCORES = ['ridge', 'lasso', 'lasso_tiebreak', 'lasso_path']
 
 
@@ -60,7 +61,10 @@ def tiebreak(a_hat, entry):
     return np.where(nonzero, magnitude, .5 * floor * scaled)
 
 
-def run_seed(seed):
+def run_seed(seed, out):
+    record = out / f'seed_{seed}.json'          # each network is saved as soon as it finishes
+    if record.exists():
+        return json.loads(record.read_text())
     nr.CONFIG.update(GRIDS)          # set inside the worker process
     rows = []
     with threadpool_limits(limits=1):
@@ -88,7 +92,9 @@ def run_seed(seed):
                         row['ap_lasso_tiebreak'] = float(average_precision_score(labels, tiebreak(a_hat, entry)[mask]))
                         row['ap_lasso_path'] = float(average_precision_score(labels, entry[mask]))
                 rows.append(row)
-        print(f'seed {seed} done', flush=True)
+    nr.dump(record, rows)
+    done = len(list(out.glob('seed_*.json')))
+    print(f'seed {seed} done ({done}/{len(SETUP["seeds"])} networks saved)', flush=True)
     return rows
 
 
@@ -123,7 +129,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     nr.dump(out / 'protocol.json', dict(setup=SETUP, code_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest()))
     with parallel_backend('loky', inner_max_num_threads=1):
-        pieces = Parallel(n_jobs=args.jobs)(delayed(run_seed)(s) for s in SETUP['seeds'])
+        pieces = Parallel(n_jobs=args.jobs)(delayed(run_seed)(s, out) for s in SETUP['seeds'])
     rows = [r for piece in pieces for r in piece]
     nr.write_csv(out / 'metrics.csv', rows)
     nr.dump(out / 'summary.json', summarize(rows))
