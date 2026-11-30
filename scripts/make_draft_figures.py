@@ -251,9 +251,9 @@ def sis_n90_table(rows, levels=(0., .005, .01, .02)):
                     m, lo, hi = ci(n90, log=True)
                     cells.append(f'{m:.0f} [{lo:.0f}, {hi:.0f}]')
                 elif not reached.any():
-                    cells.append(f'$>$80 (AP {values[:, -1].mean():.2f})')
+                    cells.append(f'$>$80 (AP {fmt(*ci(values[:, -1]), d=2)})')   # k90 censored: AP at k=80 instead
                 else:
-                    cells.append(f'{reached.sum()}/10 reach')
+                    cells.append(f'{reached.sum()}/10 reach (AP {fmt(*ci(values[:, -1]), d=2)})')
             out.append(f'{beta:g} & {noise:g} & ' + ' & '.join(cells) + ' \\\\' + (' \\midrule' if noise == levels[-1] and beta < 3 else ''))
     return ('\\begin{tabular}{llcccc}\n\\toprule\n$\\beta$ & Noise SD & Ridge (baseline) & Lasso, complete ranking & '
             'Model-based Lasso & Local poly.\\ + model-based \\\\\n\\midrule\n' + '\n'.join(out) +
