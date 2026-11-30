@@ -125,10 +125,13 @@ def grids_table(baseline, fine):
     lines.append(('Lasso', 'seven values', fmt(*ci(ap(lasso0))),
                   fmt(*ci(np.subtract(ap(lasso0), ap(ridge0))), sign=True), fmt(*ci(ap(lasso0, 'test_rmse')), d=4)))
     r_d = [float(r['ap_ridge']) for r in dense]
-    for name, key in [('Ridge (baseline)', 'ap_ridge'), ('Lasso', 'ap_lasso'), ('Lasso, complete ranking', 'ap_lasso_tiebreak')]:
+    rmse = {int(r['seed']): r for r in load_csv(ROOT / 'results' / 'dense_rmse' / 'metrics.csv')}
+    for name, key, model in [('Ridge (baseline)', 'ap_ridge', 'ridge'), ('Lasso', 'ap_lasso', 'lasso'),
+                             ('Lasso, complete ranking', 'ap_lasso_tiebreak', 'lasso')]:
         v = [float(r[key]) for r in dense]
         diff = '---' if key == 'ap_ridge' else fmt(*ci(np.subtract(v, r_d)), sign=True)
-        lines.append((name, 'four per decade', fmt(*ci(v)), diff, 'to run'))
+        test = fmt(*ci([float(rmse[int(r['seed'])][f'{model}_test_rmse']) for r in dense]), d=4)
+        lines.append((name, 'four per decade', fmt(*ci(v)), diff, test))
     body = '\n'.join(f'{a} & {b} & {c} & {d} & {e} \\\\' + (' \\midrule' if i == 1 else '')
                      for i, (a, b, c, d, e) in enumerate(lines))
     return ('\\begin{tabular}{llccc}\n\\toprule\nMethod & Penalty grid & AP & $\\Delta$AP vs.\\ ridge (paired) & Test RMSE \\\\\n'
