@@ -260,6 +260,30 @@ def sis_n90_table(rows, levels=(0., .005, .01, .02)):
             '\n\\bottomrule\n\\end{tabular}')
 
 
+def sis_beta_table(rows):
+    """Paired AP difference at 80 trajectories between successive spreading strengths, per estimator and noise.
+    Dagger: the 95% interval contains 0 (a tie)."""
+    names = {'ridge': 'Ridge (baseline)', 'lasso': 'Lasso, complete ranking', 'model_based': 'Model-based Lasso',
+             'local_poly': 'Local poly.\\ + model-based'}
+    out = []
+    for noise in (0., .005, .01, .02):
+        for method in SIS_SERIES:
+            ap = {b: sis_curve(rows, b, noise, method)[:, -1] for b in (.8, 1.5, 3.)}
+            cells = []
+            for lo, hi in ((.8, 1.5), (1.5, 3.)):
+                d = ap[hi] - ap[lo]
+                m, l, h = ci(d)
+                if np.allclose(d, 0) or max(abs(l), abs(h)) < 5e-5:
+                    cells.append('0 (AP $\\approx$ 1 at both)')
+                    continue
+                digits = 4 if abs(m) < .005 else 3          # near-ceiling differences need more digits
+                cells.append(fmt(m, l, h, d=digits, sign=True) + ('$^\\dagger$' if l <= 0 <= h else ''))
+            out.append(f'{noise:g} & {names[method]} & ' + ' & '.join(cells) + ' \\\\'
+                       + (' \\midrule' if method == 'local_poly' and noise < .02 else ''))
+    return ('\\begin{tabular}{llcc}\n\\toprule\nNoise SD & Estimator & $\\beta$: 0.8 $\\to$ 1.5 & $\\beta$: 1.5 $\\to$ 3 \\\\\n'
+            '\\midrule\n' + '\n'.join(out) + '\n\\bottomrule\n\\end{tabular}')
+
+
 SIGNAL_FAMILIES = {'random': dict(label='Random graphs (4 densities, 3 noise ratios)', color='#2a78d6', marker='o'),
                    'email-email': dict(label='Email departments', color='#eb6834', marker='s'),
                    'email-degree': dict(label='Degree-preserving rewirings', color='#1baf7a', marker='^'),
@@ -349,7 +373,8 @@ def main():
            '\\newcommand{\\TableTninety}{' + t90_table(fine) + '}',
            '\\newcommand{\\TableEmail}{' + email_table() + '}',
            '\\newcommand{\\TableSISdata}{' + sis_n90_table(sis_rows, (0., .02)) + '}',
-           '\\newcommand{\\TableSISfull}{' + sis_n90_table(sis_rows) + '}']
+           '\\newcommand{\\TableSISfull}{' + sis_n90_table(sis_rows) + '}',
+           '\\newcommand{\\TableSISbeta}{' + sis_beta_table(sis_rows) + '}']
     (OUT / 'tables.tex').write_text('\n\n'.join(tex) + '\n', encoding='utf-8')
     print(OUT)
 
