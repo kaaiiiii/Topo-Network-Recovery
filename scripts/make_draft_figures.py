@@ -284,7 +284,7 @@ def sis_beta_table(rows):
             '\\midrule\n' + '\n'.join(out) + '\n\\bottomrule\n\\end{tabular}')
 
 
-SIGNAL_FAMILIES = {'random': dict(label='Random graphs (4 densities, 3 noise ratios)', color='#2a78d6', marker='o'),
+SIGNAL_FAMILIES = {'random': dict(label='Random graphs', color='#2a78d6', marker='o'),
                    'email-email': dict(label='Email departments', color='#eb6834', marker='s'),
                    'email-degree': dict(label='Degree-preserving rewirings', color='#1baf7a', marker='^'),
                    'email-random': dict(label='Size-matched random graphs', color='#eda100', marker='D')}
@@ -302,7 +302,7 @@ def signal_analysis(summary_key='z_median'):
     conds = sorted({r['condition'] for r in pts})
     idx = {c: [i for i, r in enumerate(pts) if r['condition'] == c] for c in conds}
     rng = np.random.default_rng(5420); slopes = []
-    for _ in range(2000):
+    for _ in range(10000):                # same resample count as every other interval
         pick = np.concatenate([idx[c] for c in rng.choice(conds, len(conds))])
         slopes.append(np.polyfit(x[pick], y[pick], 1)[0])
     fam_resid = {f: float(np.mean([resid[i] for i, r in enumerate(pts) if r['family'] == f])) for f in SIGNAL_FAMILIES}
