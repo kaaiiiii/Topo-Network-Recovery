@@ -274,7 +274,7 @@ def sis_beta_table(rows):
                 d = ap[hi] - ap[lo]
                 m, l, h = ci(d)
                 if np.allclose(d, 0) or max(abs(l), abs(h)) < 5e-5:
-                    cells.append('0 (AP $\\approx$ 1 at both)')
+                    cells.append('0')
                     continue
                 digits = 4 if abs(m) < .005 else 3          # near-ceiling differences need more digits
                 cells.append(fmt(m, l, h, d=digits, sign=True) + ('$^\\dagger$' if l <= 0 <= h else ''))
