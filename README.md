@@ -4,8 +4,58 @@ ESE 5420 final project, Topic 7: recover a sparse directed network from observed
 node-state time series, and measure how observation length, noise and knowledge
 of the dynamics affect recovery.
 
-Four completed experiments use ten independently generated 100-node,
-300-edge networks:
+The final report asks what sets how much data it takes to recover a directed
+network. Its main results use 30 random 100-node, 300-edge networks for linear
+diffusion, six real email-network topologies, 300 networks for the per-edge
+signal, and ten networks for SIS dynamics.
+
+## Main results (final report)
+
+| Question | Result |
+| --- | --- |
+| Baseline (T=1000, noise ratio 0.25, 30 networks) | Ridge AP 0.944 [0.939, 0.948]; Lasso 0.954 [0.950, 0.958]; completely ranked Lasso 0.956. Test RMSE: ridge 1.095, Lasso 1.062, persistence 1.384. |
+| Data needed to reach AP 0.9 (ridge, T90) | 606 transitions without noise, 687 at noise ratio 0.25, 1,562 at 0.75. The completely ranked Lasso needs 7-13% less. |
+| Real topologies (SNAP email-Eu-core) | 1.9 to 3.3 times as much data as size-matched random graphs, and about as much as degree-preserving rewirings, under our spectral normalization. |
+| Per-edge signal z | Across 300 networks, T90 scales as z^-0.79 (R^2 = 0.97). |
+| Noisy SIS dynamics | Ridge and the Lasso on raw states stay below AP 0.9 even with 80 trajectories. The model-based Lasso reaches it at low noise; local-polynomial smoothing plus the known equation reaches it in all settings but one. |
+
+Intervals are 95% bootstrap intervals over independent networks.
+
+## Reproduce the final report
+
+Raw outputs go to the ignored `results/` directory. The email experiments
+download the SNAP email-Eu-core data on first use. Run from the repository root:
+
+```powershell
+# Linear diffusion (30 networks): dense grids, test RMSE, oracle penalty, ROC vs AP.
+python scripts/tuning_and_ties.py --jobs 4
+python scripts/dense_rmse.py
+python scripts/oracle_penalty.py
+python scripts/roc_vs_ap.py
+
+# Real topologies: the six departments with at least 50 members.
+foreach ($d in 4, 14, 1, 21, 15, 7) { python scripts/email_eu_core.py --department $d --jobs 4 }
+
+# Per-edge signal (300 networks).
+python scripts/signal_per_edge.py --jobs 4
+
+# SIS data sweep.
+python scripts/sis_recovery.py --jobs 4
+python scripts/sis_data_sweep.py --jobs 4
+
+# Seven-value-grid baseline.
+python scripts/network_recovery.py --jobs 4
+
+# Figures and LaTeX tables for the report.
+python scripts/make_draft_figures.py
+```
+
+`make_draft_figures.py` writes `results/draft/` (figures and `tables.tex`).
+
+## Early experiments (checkpoint)
+
+These four experiments use ten 100-node, 300-edge networks and the original
+seven-value penalty grids:
 
 | Experiment | Estimators | Completed fits | Results |
 | --- | --- | ---: | --- |
@@ -18,7 +68,7 @@ PNG figures and CSV tables can be viewed directly on GitHub.
 
 ![True and recovered networks, without measurement noise](reference_results/sis_aware/network_example.png)
 
-## Findings
+### Findings
 
 - **More observations help the ridge baseline.** At measurement-noise ratio
   0.25, ridge's mean edge average precision (AP) increases from 0.306 at 100
@@ -54,11 +104,10 @@ weights. SIS states are mean-field infection probabilities.
 
 ![Network recovery with measurement noise](reference_results/sis_local_poly/network_example_noisy.png)
 
-## Reproduce
+### Reproduce the early experiments
 
 The reference environment is Python 3.13.13 with the versions in
 [requirements.txt](requirements.txt). Run commands from the repository root.
-No external dataset download is required.
 
 ```powershell
 python -m venv .venv
@@ -83,37 +132,10 @@ python scripts/sis_local_poly.py --jobs 4
 python scripts/sis_local_poly_report.py
 ```
 
-The checkpoint figure compares the ridge baseline with Lasso at measurement-noise
-ratio 0.25: test RMSE and edge average precision with 95% graph-bootstrap
-intervals, plus precision-recall curves at 1000 transitions:
-
-```powershell
-python scripts/make_checkpoint.py
-```
-
-RMSE and AP come from the published baseline metrics; the precision-recall
-panel reads per-fit arrays from a local run of `scripts/network_recovery.py`
-(`--runs`, default `results/baseline`). To plot fresh metrics too, add
-`--metrics results/baseline/metrics.csv`. The figure is saved as
-`results/checkpoint/baseline.png`; `--output` selects a different destination.
-
 On macOS/Linux, activate with `source .venv/bin/activate`; the remaining commands
 are identical. Use `--jobs 1` to limit parallel CPU use. Nineteen unit tests cover
 simulation, edge direction, validation separation, solver equivalence and the
-Model-based Lasso regression algebra, local polynomial derivatives and QP refinement. Figure/table scripts also reconcile saved scores and
-solver optimality conditions.
-
-Optional pilot runs use seed 5420, excluded from final summaries: add `--pilot`
-to the fitting commands. Run the SIS pilot before the Model-based Lasso and local polynomial pilots.
-
-**Output policy:** generated trajectories, fitted coefficients and runtime
-protocols go in the ignored `results/` directory. The repository includes
-curated, read-only reference snapshots in `reference_results/`. On a fresh clone,
-run the experiments above to regenerate the raw files needed by report scripts.
-Do not copy reference protocols into `results/` before a fresh run: they record
-the original environment and exact file hashes. Existing runtime runs resume
-only when their frozen protocol matches; archive that output directory before
-changing its experiment configuration or environment.
+Model-based Lasso regression algebra, local polynomial derivatives and QP refinement.
 
 ## Repository contents
 
@@ -124,10 +146,6 @@ reference_results/   Reference figures, metrics and provenance
 docs/EXPERIMENTS.md   Detailed methods and experimental results
 requirements.txt     Pinned numerical dependencies
 ```
-
-`.gitattributes` keeps LF line endings so recorded code hashes survive a Windows checkout. Local
-environments, raw runs, logs and exploratory archives are excluded by
-`.gitignore`.
 
 The course manuscript and proposal draft are maintained in a separate Overleaf
 repository. They are not part of this code repository.
